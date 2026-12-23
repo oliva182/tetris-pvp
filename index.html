@@ -187,6 +187,7 @@ function cleanup() {
 }
 
 function hostRoom() {
+  if (peer) return lobbyMsg('Questa pagina ha già una stanza attiva: ricaricala per ricominciare.');
   if (typeof Peer === 'undefined') return lobbyMsg('Libreria PeerJS non caricata: controlla la connessione.');
   lobbyMsg(''); $('btnHost').disabled = true;
   peer = new Peer(PREFIX + randCode(), PEER_OPTS);
@@ -203,6 +204,7 @@ function hostRoom() {
 }
 
 function joinRoom() {
+  if (peer) return lobbyMsg('Questa pagina ha già una stanza attiva: ricarica e apri il link in un altro browser/PC.');
   const code = $('joinCode').value.trim().toUpperCase();
   if (code.length < 4) return lobbyMsg('Codice non valido.');
   if (typeof Peer === 'undefined') return lobbyMsg('Libreria PeerJS non caricata: controlla la connessione.');
@@ -210,6 +212,9 @@ function joinRoom() {
   peer = new Peer(PEER_OPTS);
   peer.on('open', () => bindConn(peer.connect(PREFIX + code, { reliable: true })));
   lobbyMsg('Connessione in corso…');
+  setTimeout(() => {
+    if (state === 'lobby') lobbyMsg('Nessuna risposta in 15s: broker irraggiungibile o rete che blocca il P2P — riprova, oppure prova da un\'altra rete.');
+  }, 15000);
   peer.on('error', e => {
     $('btnJoin').disabled = false;
     lobbyMsg(e.type === 'peer-unavailable' ? 'Stanza non trovata.' : 'Errore rete: ' + e.type);
