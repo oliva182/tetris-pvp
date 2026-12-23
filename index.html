@@ -84,7 +84,9 @@
   .lbl{font-size:9px; color:var(--dim); letter-spacing:.25em}
   #nx1{width:64px; height:64px; background:#070313; border-radius:10px}
   .inc{font-size:10px; font-weight:700; color:#ff2d55; letter-spacing:.06em; text-align:center;
-    text-shadow:0 0 10px rgba(255,45,85,.8); animation:pulse 1s infinite}
+    min-width:64px; visibility:hidden; text-shadow:0 0 10px rgba(255,45,85,.8); animation:pulse 1s infinite}
+  .inc.show{visibility:visible}
+  #out2{min-width:70px}
   @keyframes pulse{50%{opacity:.45}}
 
   /* ---------- overlay ---------- */
@@ -130,12 +132,12 @@
       <div class="side">
         <div class="lbl">PROSSIMO</div>
         <canvas id="nx1"></canvas>
-        <div id="inc1" class="inc" hidden></div>
+        <div id="inc1" class="inc"></div>
       </div>
     </div>
   </div>
   <div class="panel p2">
-    <div class="ptitle">AVVERSARIO <span class="stats">RIGHE <b id="l2">0</b> · LIV <b id="v2">1</b></span><span id="out2" class="inc" hidden></span></div>
+    <div class="ptitle">AVVERSARIO <span class="stats">RIGHE <b id="l2">0</b> · LIV <b id="v2">1</b></span><span id="out2" class="inc"></span></div>
     <div class="row"><canvas id="cv2"></canvas></div>
   </div>
 </div>
@@ -246,10 +248,10 @@ function sendClear(n) {
   const g = GARBAGE[Math.min(4, n)];
   if (!g) return;
   const el = $('out2');
-  el.hidden = false;
+  el.classList.add('show');
   el.textContent = '→ ' + g + ' RIGHE';
   clearTimeout(el._t);
-  el._t = setTimeout(() => { el.hidden = true; }, 1200);
+  el._t = setTimeout(() => el.classList.remove('show'), 1200);
 }
 
 function onData(m) {
@@ -263,19 +265,23 @@ function onData(m) {
   else if (m.t === 'dead') showResult(true);
 }
 
+let matchEpoch = 0;
+const GARBAGE_DELAY = 500;
+
 function queueGarbage(n) {
   if (!n) return;
-  local.addGarbage(n);
+  const e = matchEpoch;
   incoming += n;
   const el = $('inc1');
-  el.hidden = false;
+  el.classList.add('show');
   el.textContent = '⚠ IN ARRIVO: ' + incoming;
-  clearTimeout(el._t);
-  el._t = setTimeout(() => {
+  setTimeout(() => {
+    if (e !== matchEpoch || !local) return;
+    local.addGarbage(n);
     incoming = Math.max(0, incoming - n);
     el.textContent = '⚠ IN ARRIVO: ' + incoming;
-    if (!incoming) el.hidden = true;
-  }, 1200);
+    if (!incoming) el.classList.remove('show');
+  }, GARBAGE_DELAY);
 }
 
 // ---------- flusso partita ----------
@@ -283,7 +289,9 @@ function startMatch(my, opp) {
   local = new Game(my);
   remoteView = new Game(opp).snapshot();
   snapAcc = 0;
-  incoming = 0; $('inc1').hidden = true;
+  matchEpoch++;
+  incoming = 0;
+  $('inc1').classList.remove('show');
   lobby.hidden = true; gameEl.hidden = false; result.hidden = true;
   countdown.hidden = false;
   let n = 3;
@@ -425,7 +433,8 @@ function drawNext(type) {
     minX = Math.min(minX, x); maxX = Math.max(maxX, x);
     minY = Math.min(minY, y); maxY = Math.max(maxY, y);
   }
-  const ox = (N - (maxX - minX + 1)) / 2 - minX, oy = (N - (maxY - minY + 1)) / 2 - minY;
+  const ox = (nx1.width / S - (maxX - minX + 1)) / 2 - minX;
+  const oy = (nx1.height / S - (maxY - minY + 1)) / 2 - minY;
   ctx.shadowColor = COLORS[type]; ctx.shadowBlur = 8; ctx.fillStyle = COLORS[type];
   for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) if (m[y][x]) {
     ctx.beginPath();

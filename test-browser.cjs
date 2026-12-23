@@ -55,7 +55,7 @@ const errors = [];
   await p1.evaluate(() => window.__pvp.sendClear(4));
   await p2.waitForFunction(() => window.__pvp.local.board[19].filter(c => c === 'G').length === 9,
     null, { timeout: 5000 });
-  const flash = await p1.evaluate(() => !document.getElementById('out2').hidden);
+  const flash = await p1.evaluate(() => document.getElementById('out2').classList.contains('show'));
   console.log('spazzatura arrivata su p2:', true, '| flash invio su p1:', flash);
 
   await browser.close();
