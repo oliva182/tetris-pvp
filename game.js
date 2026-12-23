@@ -82,8 +82,8 @@ export function ghostYOf(v) {
   return y;
 }
 
-// Righe spazzatura inviate per n righe cancellate (classico: 0/1/2/4).
-export const GARBAGE = [0, 0, 1, 2, 4];
+// Righe spazzatura inviate: 1:1 con quelle cancellate (richiesta oliva: il single deve sparare).
+export const GARBAGE = [0, 1, 2, 3, 4];
 
 // Gravità alla Tetris Company: ms per cella in base al livello.
 export function gravityMs(level) {

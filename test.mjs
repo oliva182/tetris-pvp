@@ -14,8 +14,8 @@ import { Game, GARBAGE, TYPES, COLS, ROWS, gravityMs } from './game.js';
   assert.deepEqual(seq(new Game(9)), seq(new Game(9)));
 }
 
-// 2) Formula attacco classico: 0/1/2/4.
-assert.deepEqual(GARBAGE, [0, 0, 1, 2, 4]);
+// 2) Formula attacco: 1 riga = 1 spazzatura.
+assert.deepEqual(GARBAGE, [0, 1, 2, 3, 4]);
 
 // 3) Gravità: livello 1 = 1000ms, decresce col livello.
 assert.equal(gravityMs(1), 1000);
