@@ -43,6 +43,13 @@ const errors = [];
   const st2 = await p2.evaluate(() => window.__pvp.state);
   console.log('stato:', st1, st2);
 
+  // spazzatura: p1 invia un clear da 4 righe, p2 deve ricevertela sul PROPRIO campo
+  await p1.evaluate(() => window.__pvp.sendClear(4));
+  await p2.waitForFunction(() => window.__pvp.local.board[19].filter(c => c === 'G').length === 9,
+    null, { timeout: 5000 });
+  const flash = await p1.evaluate(() => !document.getElementById('out2').hidden);
+  console.log('spazzatura arrivata su p2:', true, '| flash invio su p1:', flash);
+
   await browser.close();
   const real = errors.filter(e => !/favicon|fonts\.g/i.test(e));
   if (real.length) { console.log('ERRORI JS:', real); process.exit(1); }

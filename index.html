@@ -135,7 +135,7 @@
     </div>
   </div>
   <div class="panel p2">
-    <div class="ptitle">AVVERSARIO <span class="stats">RIGHE <b id="l2">0</b> · LIV <b id="v2">1</b></span></div>
+    <div class="ptitle">AVVERSARIO <span class="stats">RIGHE <b id="l2">0</b> · LIV <b id="v2">1</b></span><span id="out2" class="inc" hidden></span></div>
     <div class="row"><canvas id="cv2"></canvas></div>
   </div>
 </div>
@@ -230,9 +230,9 @@ function bindConn(c) {
   });
   conn.on('open', () => {
     if (!isHost) return;
-    const seed = newSeed();
-    send({ t: 'hello', seed });
-    startMatch(seed);
+    const s1 = newSeed(), s2 = newSeed();
+    send({ t: 'hello', s1, s2 });
+    startMatch(s1, s2);
   });
   conn.on('data', onData);
   conn.on('close', () => { if (state !== 'lobby') showResult(false, 'Avversario disconnesso'); });
@@ -240,9 +240,21 @@ function bindConn(c) {
 
 const send = m => { if (conn && conn.open) conn.send(m); };
 
+// Clear locale: notifica l'avversario e lampeggia l'indicatore di invio.
+function sendClear(n) {
+  send({ t: 'clear', n });
+  const g = GARBAGE[Math.min(4, n)];
+  if (!g) return;
+  const el = $('out2');
+  el.hidden = false;
+  el.textContent = '→ ' + g + ' RIGHE';
+  clearTimeout(el._t);
+  el._t = setTimeout(() => { el.hidden = true; }, 1200);
+}
+
 function onData(m) {
-  if (m.t === 'hello') { startMatch(m.seed); return; }
-  if (m.t === 'new') { startMatch(m.seed); return; }
+  if (m.t === 'hello') { startMatch(m.s2, m.s1); return; }
+  if (m.t === 'new') { startMatch(m.s2, m.s1); return; }
   if (m.t === 'rm') { if (isHost) rematch(); return; }
   if (m.t === 'bye') { showResult(false, 'Avversario uscito'); return; }
   if (state !== 'playing') return;
@@ -258,17 +270,15 @@ function queueGarbage(n) {
   el.hidden = false; el.textContent = '⚠ IN ARRIVO: ' + incoming;
   setTimeout(() => {
     incoming = Math.max(0, incoming - n);
-    if (remote) remote.addGarbage(n);
+    if (local) local.addGarbage(n);
     if (!incoming) el.hidden = true; else el.textContent = '⚠ IN ARRIVO: ' + incoming;
   }, 400);
 }
 
 // ---------- flusso partita ----------
-let lastSeed = 0;
-function startMatch(seed) {
-  lastSeed = seed;
-  local = new Game(seed);
-  remote = new Game(seed);
+function startMatch(my, opp) {
+  local = new Game(my);
+  remote = new Game(opp);
   incoming = 0; $('inc1').hidden = true;
   lobby.hidden = true; gameEl.hidden = false; result.hidden = true;
   countdown.hidden = false;
@@ -294,9 +304,9 @@ function showResult(win, msg) {
 
 function rematch() {
   if (!isHost) { send({ t: 'rm' }); return; }
-  const seed = newSeed();
-  send({ t: 'new', seed });
-  startMatch(seed);
+  const s1 = newSeed(), s2 = newSeed();
+  send({ t: 'new', s1, s2 });
+  startMatch(s1, s2);
 }
 
 function exitGame() {
@@ -323,8 +333,11 @@ addEventListener('keydown', e => {
     if (softHeld) return;
     softHeld = true;
   }
+  const before = local.lines;
   local.applyInput(k[0], k[1]);
   send({ t: 'in', k: k[0], v: k[1] ?? 1 });
+  const dn = local.lines - before;
+  if (dn) sendClear(dn);
   if (k[0] === 'hard' && local.dead) { send({ t: 'dead' }); showResult(false); }
 });
 addEventListener('keyup', e => {
@@ -426,7 +439,7 @@ function loop(t) {
   const dt = Math.min(60, t - last); last = t;
   if (state !== 'playing' || !local) return;
   const n = local.tick(dt);
-  if (n) send({ t: 'clear', n });
+  if (n) sendClear(n);
   if (local.dead) { send({ t: 'dead' }); showResult(false); return; }
   remote.tick(dt);
   drawBoard(cv1.getContext('2d'), local, 'rgba(0,240,255,.5)');
@@ -448,7 +461,7 @@ $('roomCode').onclick = () => {
 };
 const urlRoom = new URLSearchParams(location.search).get('room');
 if (urlRoom) $('joinCode').value = urlRoom.toUpperCase();
-window.__pvp = { get state() { return state; }, get incoming() { return incoming; } };
+window.__pvp = { get state() { return state; }, get incoming() { return incoming; }, get local() { return local; }, send, sendClear };
 </script>
 </body>
 </html>
