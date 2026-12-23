@@ -265,14 +265,17 @@ function onData(m) {
 
 function queueGarbage(n) {
   if (!n) return;
+  local.addGarbage(n);
   incoming += n;
   const el = $('inc1');
-  el.hidden = false; el.textContent = '⚠ IN ARRIVO: ' + incoming;
-  setTimeout(() => {
+  el.hidden = false;
+  el.textContent = '⚠ IN ARRIVO: ' + incoming;
+  clearTimeout(el._t);
+  el._t = setTimeout(() => {
     incoming = Math.max(0, incoming - n);
-    if (local) local.addGarbage(n);
-    if (!incoming) el.hidden = true; else el.textContent = '⚠ IN ARRIVO: ' + incoming;
-  }, 400);
+    el.textContent = '⚠ IN ARRIVO: ' + incoming;
+    if (!incoming) el.hidden = true;
+  }, 1200);
 }
 
 // ---------- flusso partita ----------
