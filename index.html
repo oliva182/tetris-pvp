@@ -1,0 +1,437 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TETRIS PVP · Neon</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;900&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js"></script>
+<style>
+  :root{
+    --bg:#04010c; --ink:#dff6ff; --dim:#6b7fa8;
+    --c1:#00f0ff; --c2:#ff00e0;
+    --panel:rgba(12,8,30,.55); --line:rgba(0,240,255,.22);
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    margin:0; color:var(--ink); font-family:Orbitron,ui-monospace,'Segoe UI',monospace;
+    background:
+      radial-gradient(1000px 700px at 50% -10%, rgba(255,0,224,.14), transparent 60%),
+      radial-gradient(900px 700px at 50% 110%, rgba(0,240,255,.14), transparent 60%),
+      var(--bg);
+    display:flex; align-items:center; justify-content:center; overflow:hidden;
+  }
+  body::before{
+    content:''; position:fixed; inset:0; pointer-events:none;
+    background-image:
+      linear-gradient(rgba(0,240,255,.05) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(0,240,255,.05) 1px, transparent 1px);
+    background-size:44px 44px;
+  }
+  [hidden]{display:none !important}
+  .dim{color:var(--dim)}
+  button{
+    font:inherit; font-weight:700; color:var(--ink); cursor:pointer;
+    background:rgba(0,240,255,.08); border:1px solid var(--line); border-radius:12px;
+    padding:10px 18px; letter-spacing:.06em; transition:box-shadow .15s, background .15s;
+  }
+  button:hover{background:rgba(0,240,255,.16); box-shadow:0 0 18px rgba(0,240,255,.35)}
+  input{
+    font:inherit; font-weight:700; letter-spacing:.35em; text-align:center; text-transform:uppercase;
+    color:var(--ink); background:rgba(0,0,0,.35); border:1px solid var(--line); border-radius:12px;
+    padding:10px 8px; width:150px; outline:none;
+  }
+  input:focus{box-shadow:0 0 14px rgba(0,240,255,.35)}
+
+  /* ---------- lobby ---------- */
+  #lobby{position:relative; z-index:1; text-align:center; padding:20px}
+  #lobby h1{font-size:clamp(34px,7vw,64px); font-weight:900; margin:0 0 6px; letter-spacing:.12em;
+    text-shadow:0 0 24px rgba(0,240,255,.8), 0 0 60px rgba(255,0,224,.5)}
+  #lobby h1 span{color:var(--c2); text-shadow:0 0 24px rgba(255,0,224,.8)}
+  .sub{margin:0 0 26px; color:var(--dim); letter-spacing:.14em; font-size:13px}
+  .card{
+    display:flex; flex-direction:column; gap:14px; align-items:center;
+    background:var(--panel); border:1px solid var(--line); border-radius:18px;
+    padding:26px 34px; margin:0 auto; max-width:420px; backdrop-filter:blur(6px);
+    box-shadow:0 0 40px rgba(0,240,255,.12);
+  }
+  .sep{color:var(--dim); font-size:11px; letter-spacing:.3em}
+  #roomCode{font-size:30px; font-weight:900; letter-spacing:.3em; color:var(--c1);
+    text-shadow:0 0 18px rgba(0,240,255,.9); cursor:pointer}
+  .controls{margin-top:22px; font-size:11px; letter-spacing:.08em}
+
+  /* ---------- gioco ---------- */
+  #game{position:relative; z-index:1; display:flex; gap:clamp(14px,3vw,44px); align-items:stretch; padding:12px}
+  .panel{
+    background:var(--panel); border-radius:18px; padding:12px 14px;
+    border:1px solid var(--line); backdrop-filter:blur(6px);
+    display:flex; flex-direction:column; gap:8px;
+  }
+  .panel.p1{border-color:rgba(0,240,255,.45); box-shadow:0 0 34px rgba(0,240,255,.18)}
+  .panel.p2{border-color:rgba(255,0,224,.45); box-shadow:0 0 34px rgba(255,0,224,.18)}
+  .ptitle{display:flex; justify-content:space-between; align-items:baseline; gap:14px;
+    font-size:13px; font-weight:900; letter-spacing:.18em}
+  .p1 .ptitle{color:var(--c1); text-shadow:0 0 12px rgba(0,240,255,.7)}
+  .p2 .ptitle{color:var(--c2); text-shadow:0 0 12px rgba(255,0,224,.7)}
+  .stats{font-size:10px; font-weight:500; color:var(--dim); letter-spacing:.08em}
+  .stats b{color:var(--ink)}
+  .row{display:flex; gap:10px}
+  canvas{display:block; border-radius:10px}
+  #cv1,#cv2{height:min(76vh,560px); width:auto; background:#070313}
+  .side{display:flex; flex-direction:column; gap:8px; align-items:center; justify-content:flex-start}
+  .lbl{font-size:9px; color:var(--dim); letter-spacing:.25em}
+  #nx1{width:64px; height:64px; background:#070313; border-radius:10px}
+  .inc{font-size:10px; font-weight:700; color:#ff2d55; letter-spacing:.06em; text-align:center;
+    text-shadow:0 0 10px rgba(255,45,85,.8); animation:pulse 1s infinite}
+  @keyframes pulse{50%{opacity:.45}}
+
+  /* ---------- overlay ---------- */
+  .overlay{
+    position:fixed; inset:0; z-index:5; display:flex; flex-direction:column; gap:18px;
+    align-items:center; justify-content:center; text-align:center;
+    background:rgba(4,1,12,.82); backdrop-filter:blur(4px);
+  }
+  #countNum{font-size:110px; font-weight:900; color:var(--c1);
+    text-shadow:0 0 40px rgba(0,240,255,.9), 0 0 90px rgba(255,0,224,.6)}
+  #resTitle{font-size:clamp(30px,6vw,54px); font-weight:900; letter-spacing:.1em}
+  #resTitle.win{color:var(--c1); text-shadow:0 0 30px rgba(0,240,255,.9)}
+  #resTitle.lose{color:var(--c2); text-shadow:0 0 30px rgba(255,0,224,.9)}
+  .btnrow{display:flex; gap:12px}
+</style>
+</head>
+<body>
+
+<div id="lobby">
+  <h1>TETRIS <span>PVP</span></h1>
+  <p class="sub">NEON · SPLIT SCREEN · SPAZZATURA ALL'AVVERSARIO</p>
+  <div class="card">
+    <button id="btnHost">Crea stanza</button>
+    <div id="hostInfo" hidden>
+      <div class="dim" style="font-size:10px;letter-spacing:.25em;margin-bottom:6px">CODICE STANZA</div>
+      <div id="roomCode" title="Clicca per copiare il link"></div>
+      <p class="dim" id="hostWait">In attesa dell'avversario…</p>
+    </div>
+    <div class="sep">— OPPURE —</div>
+    <input id="joinCode" placeholder="CODICE" maxlength="6" autocomplete="off">
+    <button id="btnJoin">Entra</button>
+    <p class="dim" id="lobbyMsg" style="margin:0;min-height:14px;font-size:11px"></p>
+  </div>
+  <p class="dim controls">FRECCE / WASD — muovi e ruota · SPAZIO — salto<br>
+    Righe completate = spazzatura per l'avversario · chi va top-out perde</p>
+</div>
+
+<div id="game" hidden>
+  <div class="panel p1">
+    <div class="ptitle">TU <span class="stats">RIGHE <b id="l1">0</b> · LIV <b id="v1">1</b></span></div>
+    <div class="row">
+      <canvas id="cv1"></canvas>
+      <div class="side">
+        <div class="lbl">PROSSIMO</div>
+        <canvas id="nx1"></canvas>
+        <div id="inc1" class="inc" hidden></div>
+      </div>
+    </div>
+  </div>
+  <div class="panel p2">
+    <div class="ptitle">AVVERSARIO <span class="stats">RIGHE <b id="l2">0</b> · LIV <b id="v2">1</b></span></div>
+    <div class="row"><canvas id="cv2"></canvas></div>
+  </div>
+</div>
+
+<div id="countdown" class="overlay" hidden><div id="countNum">3</div></div>
+
+<div id="result" class="overlay" hidden>
+  <div id="resTitle"></div>
+  <div class="btnrow">
+    <button id="btnRematch">Rivincita</button>
+    <button id="btnExit">Esci</button>
+  </div>
+</div>
+
+<script type="module">
+import { Game, GARBAGE, COLORS, ROT, COLS, ROWS } from './game.js';
+
+const $ = id => document.getElementById(id);
+const lobby = $('lobby'), gameEl = $('game'), countdown = $('countdown'), result = $('result');
+const CELL = 26, PREFIX = 'tpvp-';
+const ALPHA = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+const randCode = () => Array.from(crypto.getRandomValues(new Uint8Array(5)),
+  b => ALPHA[b % ALPHA.length]).join('');
+const newSeed = () => (crypto.getRandomValues(new Uint32Array(1))[0]);
+
+let peer = null, conn = null, isHost = false;
+let state = 'lobby';           // lobby | waiting | playing | over
+let local = null, remote = null;
+let incoming = 0;              // righe spazzatura in arrivo sul mio campo
+let softHeld = false;
+
+// ---------- lobby / rete ----------
+function lobbyMsg(t) { $('lobbyMsg').textContent = t; }
+
+function cleanup() {
+  if (conn) { try { conn.close(); } catch {} }
+  if (peer) { try { peer.destroy(); } catch {} }
+  peer = conn = null; isHost = false;
+  state = 'lobby'; incoming = 0; softHeld = false;
+  gameEl.hidden = true; result.hidden = true; countdown.hidden = true;
+  lobby.hidden = false;
+  $('hostInfo').hidden = true; $('btnHost').disabled = false;
+}
+
+function hostRoom() {
+  if (typeof Peer === 'undefined') return lobbyMsg('Libreria PeerJS non caricata: controlla la connessione.');
+  lobbyMsg(''); $('btnHost').disabled = true;
+  peer = new Peer(PREFIX + randCode());
+  isHost = true;
+  peer.on('open', id => {
+    $('hostInfo').hidden = false;
+    $('roomCode').textContent = id.slice(PREFIX.length);
+  });
+  peer.on('connection', c => { if (conn) c.close(); else bindConn(c); });
+  peer.on('error', e => {
+    if (e.type === 'unavailable-id') { peer.destroy(); hostRoom(); }
+    else lobbyMsg('Errore rete: ' + e.type);
+  });
+}
+
+function joinRoom() {
+  const code = $('joinCode').value.trim().toUpperCase();
+  if (code.length < 4) return lobbyMsg('Codice non valido.');
+  if (typeof Peer === 'undefined') return lobbyMsg('Libreria PeerJS non caricata: controlla la connessione.');
+  lobbyMsg(''); $('btnJoin').disabled = true;
+  peer = new Peer();
+  peer.on('open', () => bindConn(peer.connect(PREFIX + code, { reliable: true })));
+  peer.on('error', e => {
+    $('btnJoin').disabled = false;
+    lobbyMsg(e.type === 'peer-unavailable' ? 'Stanza non trovata.' : 'Errore rete: ' + e.type);
+  });
+}
+
+function bindConn(c) {
+  conn = c;
+  conn.on('open', () => {
+    if (!isHost) return;
+    const seed = newSeed();
+    send({ t: 'hello', seed });
+    startMatch(seed);
+  });
+  conn.on('data', onData);
+  conn.on('close', () => { if (state !== 'lobby') showResult(false, 'Avversario disconnesso'); });
+}
+
+const send = m => { if (conn && conn.open) conn.send(m); };
+
+function onData(m) {
+  if (m.t === 'hello') { startMatch(m.seed); return; }
+  if (m.t === 'new') { startMatch(m.seed); return; }
+  if (m.t === 'rm') { if (isHost) rematch(); return; }
+  if (m.t === 'bye') { showResult(false, 'Avversario uscito'); return; }
+  if (state !== 'playing') return;
+  if (m.t === 'in') remote.applyInput(m.k, m.v);
+  else if (m.t === 'clear') queueGarbage(GARBAGE[Math.min(4, m.n)]);
+  else if (m.t === 'dead') showResult(true);
+}
+
+function queueGarbage(n) {
+  if (!n) return;
+  incoming += n;
+  const el = $('inc1');
+  el.hidden = false; el.textContent = '⚠ IN ARRIVO: ' + incoming;
+  setTimeout(() => {
+    incoming = Math.max(0, incoming - n);
+    if (remote) remote.addGarbage(n);
+    if (!incoming) el.hidden = true; else el.textContent = '⚠ IN ARRIVO: ' + incoming;
+  }, 400);
+}
+
+// ---------- flusso partita ----------
+let lastSeed = 0;
+function startMatch(seed) {
+  lastSeed = seed;
+  local = new Game(seed);
+  remote = new Game(seed);
+  incoming = 0; $('inc1').hidden = true;
+  lobby.hidden = true; gameEl.hidden = false; result.hidden = true;
+  countdown.hidden = false;
+  let n = 3;
+  $('countNum').textContent = n;
+  const iv = setInterval(() => {
+    n--;
+    if (n > 0) { $('countNum').textContent = n; return; }
+    clearInterval(iv);
+    $('countNum').textContent = 'VIA!';
+    setTimeout(() => { countdown.hidden = true; state = 'playing'; }, 500);
+  }, 700);
+}
+
+function showResult(win, msg) {
+  if (state === 'over') return;
+  state = 'over';
+  const t = $('resTitle');
+  t.textContent = msg || (win ? 'HAI VINTO' : 'HAI PERSO');
+  t.className = win ? 'win' : 'lose';
+  result.hidden = false;
+}
+
+function rematch() {
+  if (!isHost) { send({ t: 'rm' }); return; }
+  const seed = newSeed();
+  send({ t: 'new', seed });
+  startMatch(seed);
+}
+
+function exitGame() {
+  send({ t: 'bye' });
+  cleanup();
+  $('btnJoin').disabled = false;
+}
+
+// ---------- input ----------
+const KEYS = {
+  ArrowLeft: ['left'], a: ['left'], A: ['left'],
+  ArrowRight: ['right'], d: ['right'], D: ['right'],
+  ArrowUp: ['cw'], w: ['cw'], W: ['cw'],
+  ArrowDown: ['soft', 1], s: ['soft', 1], S: ['soft', 1],
+  ' ': ['hard'],
+};
+
+addEventListener('keydown', e => {
+  const k = KEYS[e.key];
+  if (!k || state !== 'playing') return;
+  e.preventDefault();
+  if (e.repeat && k[0] !== 'left' && k[0] !== 'right') return;
+  if (k[0] === 'soft') {
+    if (softHeld) return;
+    softHeld = true;
+  }
+  local.applyInput(k[0], k[1]);
+  send({ t: 'in', k: k[0], v: k[1] ?? 1 });
+  if (k[0] === 'hard' && local.dead) { send({ t: 'dead' }); showResult(false); }
+});
+addEventListener('keyup', e => {
+  const k = KEYS[e.key];
+  if (!k || k[0] !== 'soft') return;
+  softHeld = false;
+  local.applyInput('soft', false);
+  send({ t: 'in', k: 'soft', v: 0 });
+});
+addEventListener('blur', () => {
+  if (!softHeld) return;
+  softHeld = false;
+  if (state === 'playing') { local.applyInput('soft', false); send({ t: 'in', k: 'soft', v: 0 }); }
+});
+
+// ---------- rendering ----------
+const cv1 = $('cv1'), cv2 = $('cv2'), nx1 = $('nx1');
+for (const c of [cv1, cv2]) { c.width = COLS * CELL; c.height = ROWS * CELL; }
+nx1.width = 4 * 16; nx1.height = 4 * 16;
+
+function rrect(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, r);
+}
+
+function drawCell(ctx, x, y, color, glow = 10) {
+  ctx.shadowColor = color; ctx.shadowBlur = glow;
+  ctx.fillStyle = color;
+  rrect(ctx, x + 1.5, y + 1.5, CELL - 3, CELL - 3, 6);
+  ctx.fill();
+  ctx.shadowBlur = 0;
+}
+
+function drawBoard(ctx, g, accent) {
+  ctx.clearRect(0, 0, cv1.width, cv1.height);
+  ctx.fillStyle = '#070313';
+  ctx.fillRect(0, 0, COLS * CELL, ROWS * CELL);
+  ctx.strokeStyle = 'rgba(255,255,255,.05)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  for (let x = 1; x < COLS; x++) { ctx.moveTo(x * CELL, 0); ctx.lineTo(x * CELL, ROWS * CELL); }
+  for (let y = 1; y < ROWS; y++) { ctx.moveTo(0, y * CELL); ctx.lineTo(COLS * CELL, y * CELL); }
+  ctx.stroke();
+
+  for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) {
+    const c = g.board[y][x];
+    if (c) drawCell(ctx, x * CELL, y * CELL, COLORS[c], 8);
+  }
+
+  if (!g.dead && g.piece) {
+    const gy = g.ghostY();
+    ctx.globalAlpha = .28;
+    for (const [x, y] of g.cellsNow()) if (gy !== g.py) {
+      const yy = y + (gy - g.py);
+      if (yy >= 0) drawCell(ctx, x * CELL, yy * CELL, COLORS[g.piece], 0);
+    }
+    ctx.globalAlpha = 1;
+    for (const [x, y] of g.cellsNow()) if (y >= 0) drawCell(ctx, x * CELL, y * CELL, COLORS[g.piece], 12);
+  }
+
+  ctx.strokeStyle = accent; ctx.lineWidth = 2;
+  ctx.shadowColor = accent; ctx.shadowBlur = 14;
+  rrect(ctx, 1, 1, COLS * CELL - 2, ROWS * CELL - 2, 10);
+  ctx.stroke();
+  ctx.shadowBlur = 0;
+}
+
+function drawNext(type) {
+  const ctx = nx1.getContext('2d'), S = 16;
+  ctx.clearRect(0, 0, nx1.width, nx1.height);
+  ctx.fillStyle = '#070313'; ctx.fillRect(0, 0, nx1.width, nx1.height);
+  if (!type) return;
+  const m = ROT[type][0], N = m.length;
+  let minX = N, maxX = -1, minY = N, maxY = -1;
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) if (m[y][x]) {
+    minX = Math.min(minX, x); maxX = Math.max(maxX, x);
+    minY = Math.min(minY, y); maxY = Math.max(maxY, y);
+  }
+  const ox = (N - (maxX - minX + 1)) / 2 - minX, oy = (N - (maxY - minY + 1)) / 2 - minY;
+  ctx.shadowColor = COLORS[type]; ctx.shadowBlur = 8; ctx.fillStyle = COLORS[type];
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) if (m[y][x]) {
+    ctx.beginPath();
+    ctx.roundRect((x + ox) * S + 1, (y + oy) * S + 1, S - 2, S - 2, 4);
+    ctx.fill();
+  }
+  ctx.shadowBlur = 0;
+}
+
+function updateHud() {
+  $('l1').textContent = local.lines;
+  $('v1').textContent = local.level();
+  $('l2').textContent = remote.lines;
+  $('v2').textContent = remote.level();
+}
+
+let last = 0;
+function loop(t) {
+  requestAnimationFrame(loop);
+  const dt = Math.min(60, t - last); last = t;
+  if (state !== 'playing' || !local) return;
+  const n = local.tick(dt);
+  if (n) send({ t: 'clear', n });
+  if (local.dead) { send({ t: 'dead' }); showResult(false); return; }
+  remote.tick(dt);
+  drawBoard(cv1.getContext('2d'), local, 'rgba(0,240,255,.5)');
+  drawBoard(cv2.getContext('2d'), remote, 'rgba(255,0,224,.5)');
+  drawNext(local.next);
+  updateHud();
+}
+requestAnimationFrame(loop);
+
+// ---------- init ----------
+$('btnHost').onclick = hostRoom;
+$('btnJoin').onclick = joinRoom;
+$('joinCode').addEventListener('keydown', e => { if (e.key === 'Enter') joinRoom(); });
+$('btnRematch').onclick = rematch;
+$('btnExit').onclick = exitGame;
+$('roomCode').onclick = () => {
+  navigator.clipboard?.writeText(location.href.split('?')[0] + '?room=' + $('roomCode').textContent);
+  $('hostWait').textContent = 'Link copiato! Mandalo al tuo amico.';
+};
+const urlRoom = new URLSearchParams(location.search).get('room');
+if (urlRoom) $('joinCode').value = urlRoom.toUpperCase();
+window.__pvp = { get state() { return state; }, get incoming() { return incoming; } };
+</script>
+</body>
+</html>
