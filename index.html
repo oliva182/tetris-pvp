@@ -151,7 +151,7 @@
 </div>
 
 <script type="module">
-import { Game, GARBAGE, COLORS, ROT, COLS, ROWS } from './game.js';
+import { Game, GARBAGE, COLORS, ROT, COLS, ROWS, ghostYOf } from './game.js';
 
 const $ = id => document.getElementById(id);
 const lobby = $('lobby'), gameEl = $('game'), countdown = $('countdown'), result = $('result');
@@ -169,7 +169,7 @@ const PEER_OPTS = { config: { iceServers: [
 
 let peer = null, conn = null, isHost = false;
 let state = 'lobby';           // lobby | waiting | playing | over
-let local = null, remote = null;
+let local = null, remoteView = null, snapAcc = 0;
 let incoming = 0;              // righe spazzatura in arrivo sul mio campo
 let softHeld = false;
 
@@ -257,9 +257,9 @@ function onData(m) {
   if (m.t === 'new') { startMatch(m.s2, m.s1); return; }
   if (m.t === 'rm') { if (isHost) rematch(); return; }
   if (m.t === 'bye') { showResult(false, 'Avversario uscito'); return; }
+  if (m.t === 'st') { remoteView = m.s; return; }
   if (state !== 'playing') return;
-  if (m.t === 'in') remote.applyInput(m.k, m.v);
-  else if (m.t === 'clear') queueGarbage(GARBAGE[Math.min(4, m.n)]);
+  if (m.t === 'clear') queueGarbage(GARBAGE[Math.min(4, m.n)]);
   else if (m.t === 'dead') showResult(true);
 }
 
@@ -278,7 +278,8 @@ function queueGarbage(n) {
 // ---------- flusso partita ----------
 function startMatch(my, opp) {
   local = new Game(my);
-  remote = new Game(opp);
+  remoteView = new Game(opp).snapshot();
+  snapAcc = 0;
   incoming = 0; $('inc1').hidden = true;
   lobby.hidden = true; gameEl.hidden = false; result.hidden = true;
   countdown.hidden = false;
@@ -335,7 +336,6 @@ addEventListener('keydown', e => {
   }
   const before = local.lines;
   local.applyInput(k[0], k[1]);
-  send({ t: 'in', k: k[0], v: k[1] ?? 1 });
   const dn = local.lines - before;
   if (dn) sendClear(dn);
   if (k[0] === 'hard' && local.dead) { send({ t: 'dead' }); showResult(false); }
@@ -345,12 +345,11 @@ addEventListener('keyup', e => {
   if (!k || k[0] !== 'soft') return;
   softHeld = false;
   local.applyInput('soft', false);
-  send({ t: 'in', k: 'soft', v: 0 });
 });
 addEventListener('blur', () => {
   if (!softHeld) return;
   softHeld = false;
-  if (state === 'playing') { local.applyInput('soft', false); send({ t: 'in', k: 'soft', v: 0 }); }
+  if (state === 'playing') local.applyInput('soft', false);
 });
 
 // ---------- rendering ----------
@@ -371,6 +370,13 @@ function drawCell(ctx, x, y, color, glow = 10) {
   ctx.shadowBlur = 0;
 }
 
+function cellsOf(g) {
+  const m = ROT[g.piece][g.rot], out = [];
+  for (let y = 0; y < m.length; y++) for (let x = 0; x < m.length; x++)
+    if (m[y][x]) out.push([g.px + x, g.py + y]);
+  return out;
+}
+
 function drawBoard(ctx, g, accent) {
   ctx.clearRect(0, 0, cv1.width, cv1.height);
   ctx.fillStyle = '#070313';
@@ -388,14 +394,14 @@ function drawBoard(ctx, g, accent) {
   }
 
   if (!g.dead && g.piece) {
-    const gy = g.ghostY();
+    const gy = ghostYOf(g);
     ctx.globalAlpha = .28;
-    for (const [x, y] of g.cellsNow()) if (gy !== g.py) {
+    for (const [x, y] of cellsOf(g)) if (gy !== g.py) {
       const yy = y + (gy - g.py);
       if (yy >= 0) drawCell(ctx, x * CELL, yy * CELL, COLORS[g.piece], 0);
     }
     ctx.globalAlpha = 1;
-    for (const [x, y] of g.cellsNow()) if (y >= 0) drawCell(ctx, x * CELL, y * CELL, COLORS[g.piece], 12);
+    for (const [x, y] of cellsOf(g)) if (y >= 0) drawCell(ctx, x * CELL, y * CELL, COLORS[g.piece], 12);
   }
 
   ctx.strokeStyle = accent; ctx.lineWidth = 2;
@@ -429,8 +435,8 @@ function drawNext(type) {
 function updateHud() {
   $('l1').textContent = local.lines;
   $('v1').textContent = local.level();
-  $('l2').textContent = remote.lines;
-  $('v2').textContent = remote.level();
+  $('l2').textContent = remoteView.lines;
+  $('v2').textContent = Math.min(15, Math.floor(remoteView.lines / 10) + 1);
 }
 
 let last = 0;
@@ -440,10 +446,16 @@ function loop(t) {
   if (state !== 'playing' || !local) return;
   const n = local.tick(dt);
   if (n) sendClear(n);
-  if (local.dead) { send({ t: 'dead' }); showResult(false); return; }
-  remote.tick(dt);
+  snapAcc += dt;
+  if (snapAcc >= 100) { snapAcc = 0; send({ t: 'st', s: local.snapshot() }); }
+  if (local.dead) {
+    send({ t: 'st', s: local.snapshot() });
+    send({ t: 'dead' });
+    showResult(false);
+    return;
+  }
   drawBoard(cv1.getContext('2d'), local, 'rgba(0,240,255,.5)');
-  drawBoard(cv2.getContext('2d'), remote, 'rgba(255,0,224,.5)');
+  drawBoard(cv2.getContext('2d'), remoteView, 'rgba(255,0,224,.5)');
   drawNext(local.next);
   updateHud();
 }
@@ -461,7 +473,7 @@ $('roomCode').onclick = () => {
 };
 const urlRoom = new URLSearchParams(location.search).get('room');
 if (urlRoom) $('joinCode').value = urlRoom.toUpperCase();
-window.__pvp = { get state() { return state; }, get incoming() { return incoming; }, get local() { return local; }, send, sendClear };
+window.__pvp = { get state() { return state; }, get incoming() { return incoming; }, get local() { return local; }, get remote() { return remoteView; }, send, sendClear };
 </script>
 </body>
 </html>

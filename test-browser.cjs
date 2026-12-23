@@ -43,6 +43,14 @@ const errors = [];
   const st2 = await p2.evaluate(() => window.__pvp.state);
   console.log('stato:', st1, st2);
 
+  // sincronia: la vista remota di p1 su p2 deve coincidere col board reale di p1
+  await p1.waitForTimeout(600);
+  const b1 = await p1.evaluate(() => window.__pvp.local.board);
+  const b2 = await p2.evaluate(() => window.__pvp.remote.board);
+  const sync = JSON.stringify(b1) === JSON.stringify(b2);
+  console.log('board sincronizzati:', sync);
+  if (!sync) process.exitCode = 1;
+
   // spazzatura: p1 invia un clear da 4 righe, p2 deve ricevertela sul PROPRIO campo
   await p1.evaluate(() => window.__pvp.sendClear(4));
   await p2.waitForFunction(() => window.__pvp.local.board[19].filter(c => c === 'G').length === 9,

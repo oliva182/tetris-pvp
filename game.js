@@ -64,6 +64,24 @@ const K_I = {
   '03': [[0, 0], [-1, 0], [2, 0], [-1, 2], [2, -1]],
 };
 
+// Collisione pura (serve anche a ghostYOf sulle snapshot di rete).
+export function collidesAt(v, px, py, rot) {
+  const m = ROT[v.piece][rot];
+  for (let y = 0; y < m.length; y++) for (let x = 0; x < m.length; x++) {
+    if (!m[y][x]) continue;
+    const bx = px + x, by = py + y;
+    if (bx < 0 || bx >= COLS || by >= ROWS) return true;
+    if (by >= 0 && v.board[by][bx]) return true;
+  }
+  return false;
+}
+
+export function ghostYOf(v) {
+  let y = v.py;
+  while (!collidesAt(v, v.px, y + 1, v.rot)) y++;
+  return y;
+}
+
 // Righe spazzatura inviate per n righe cancellate (classico: 0/1/2/4).
 export const GARBAGE = [0, 0, 1, 2, 4];
 
@@ -111,15 +129,14 @@ export class Game {
     if (this.collides(this.px, this.py, this.rot)) this.dead = true;
   }
 
-  collides(px, py, rot) {
-    const m = ROT[this.piece][rot];
-    for (let y = 0; y < m.length; y++) for (let x = 0; x < m.length; x++) {
-      if (!m[y][x]) continue;
-      const bx = px + x, by = py + y;
-      if (bx < 0 || bx >= COLS || by >= ROWS) return true;
-      if (by >= 0 && this.board[by][bx]) return true;
-    }
-    return false;
+  collides(px, py, rot) { return collidesAt(this, px, py, rot); }
+
+  snapshot() {
+    return {
+      board: this.board.map(r => r.slice()),
+      lines: this.lines, dead: this.dead,
+      piece: this.piece, px: this.px, py: this.py, rot: this.rot, next: this.next,
+    };
   }
 
   cellsNow() {
