@@ -483,6 +483,8 @@ requestAnimationFrame(loop);
 $('btnHost').onclick = hostRoom;
 $('btnJoin').onclick = joinRoom;
 $('joinCode').addEventListener('keydown', e => { if (e.key === 'Enter') joinRoom(); });
+// Il codice digitato ha precedenza su quello nel link: al focus seleziona tutto per sostituirlo.
+$('joinCode').addEventListener('focus', e => e.target.select());
 $('btnRematch').onclick = rematch;
 $('btnExit').onclick = exitGame;
 $('roomCode').onclick = () => {
