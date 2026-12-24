@@ -335,11 +335,17 @@ const KEYS = {
   ArrowDown: ['soft', 1], s: ['soft', 1], S: ['soft', 1],
   ' ': ['hard'],
 };
+const KEY_LOCK_MS = 30;
+let lastKeyAt = 0;
 
 addEventListener('keydown', e => {
   const k = KEYS[e.key];
   if (!k || state !== 'playing') return;
   e.preventDefault();
+  // Debounce: due press distinti a <30ms = colpo accidentale, conta il primo (i repeat DAS sono esclusi).
+  const now = performance.now();
+  if (!e.repeat && now - lastKeyAt < KEY_LOCK_MS) return;
+  lastKeyAt = now;
   if (e.repeat && k[0] !== 'left' && k[0] !== 'right') return;
   if (k[0] === 'soft') {
     if (softHeld) return;
